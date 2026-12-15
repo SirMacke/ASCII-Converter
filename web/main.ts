@@ -54,6 +54,7 @@ const width = byId('width');
 const ramp = byId<HTMLSelectElement>('ramp');
 const customRamp = byId('custom-ramp');
 const brightness = byId('brightness');
+const emptyPreview = byId<HTMLDivElement>('empty-preview');
 const contrast = byId('contrast');
 const gamma = byId('gamma');
 const invert = byId('invert');
@@ -226,6 +227,7 @@ const pixelCanvas = document.createElement('canvas');
  */
 function drawOriginal(): void {
   const shown = effectiveView(view, peeking);
+  emptyPreview.hidden = !(shown === 'ascii' && brightness.valueAsNumber < 0 && art?.chars.every(char => char === ' '));
   original.hidden = shown === 'ascii';
   divider.hidden = shown !== 'compare';
   compareBox.classList.toggle('comparing', shown === 'compare');
@@ -546,6 +548,11 @@ for (const button of panels) {
   });
 }
 controls.addEventListener('submit', (e) => e.preventDefault());
+byId('reset-brightness').addEventListener('click', () => {
+  brightness.value = brightness.defaultValue;
+  schedule();
+  brightness.focus({ preventScroll: true });
+});
 new ResizeObserver(() => schedule()).observe(stage);
 
 fileInput.addEventListener('change', () => {
