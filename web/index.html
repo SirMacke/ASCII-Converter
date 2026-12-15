@@ -13,86 +13,110 @@
   </head>
   <body>
     <header>
-      <h1>ASCII Converter</h1>
-      <p>
-        Drop, paste or open an image, GIF or video. Everything runs in your browser; nothing is uploaded.
-        <a href="https://github.com/SirMacke/ASCII-Converter">Source and CLI</a> ·
-        <a href="./JetBrainsMono-OFL.txt">Font licence</a>
-      </p>
+      <h1><span aria-hidden="true">#</span>ASCII Converter</h1>
+      <p class="hint">Drop or paste an image, GIF or video. Files stay on this device.</p>
+      <div class="row">
+        <select id="sample" aria-label="Load a sample">
+          <option value="">Samples</option>
+          <option value="spheres">Spheres · PNG</option>
+          <option value="orbit">Orbit · GIF</option>
+        </select>
+        <input id="file" class="visually-hidden" type="file" accept="image/*,video/*" />
+        <label class="button primary" for="file">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <path d="M8 11V2M4 6l4-4 4 4M2 10v4h12v-4"/>
+          </svg>
+          Open file
+        </label>
+      </div>
     </header>
 
     <main>
-      <form id="controls" autocomplete="off">
-        <section>
-          <div class="row">
-            <!-- Visually hidden rather than hidden, so it stays in the tab order. -->
-            <input id="file" class="visually-hidden" type="file" accept="image/*,video/*" />
-            <label class="button" for="file">Open file…</label>
-            <select id="sample" aria-label="Load a sample">
-              <option value="">Samples…</option>
-              <option value="spheres">Spheres (PNG)</option>
-              <option value="orbit">Orbit (animated GIF)</option>
-            </select>
+      <div class="workspace">
+        <div class="toolbar">
+          <div class="segmented" role="group" aria-label="View">
+            <button type="button" data-view="ascii" aria-pressed="true">ASCII</button>
+            <button type="button" data-view="compare" aria-pressed="false" title="Drag the divider to compare with the original">Compare</button>
+            <button type="button" data-view="original" aria-pressed="false" aria-keyshortcuts="O" title="Show the original image (or hold O to peek)">Original</button>
           </div>
+          <p class="peek-hint">Hold <kbd>O</kbd> for original</p>
           <div class="row" id="playback" hidden>
             <button type="button" id="play">Pause</button>
             <span id="frame-info" class="muted"></span>
           </div>
-          <div class="row" role="group" aria-label="View">
-            <span class="muted">View</span>
-            <span class="segmented">
-              <button type="button" data-view="ascii" aria-pressed="true">ASCII</button>
-              <button type="button" data-view="compare" aria-pressed="false" title="Drag the divider to compare with the original">Compare</button>
-              <button type="button" data-view="original" aria-pressed="false" aria-keyshortcuts="O" title="Show the original image (or hold O to peek)">Original</button>
-            </span>
+        </div>
+        <section id="stage" aria-label="Output">
+          <div id="compare-box">
+            <canvas id="preview" role="img" aria-label="ASCII art preview"></canvas>
+            <!-- The original image, drawn in exactly the preview's box and revealed with a clip. Never exported. -->
+            <canvas id="original" role="img" aria-label="Original image" hidden></canvas>
+            <div id="divider" hidden>
+              <div
+                id="divider-handle"
+                role="slider"
+                tabindex="0"
+                aria-label="Compare original and ASCII"
+                aria-orientation="horizontal"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow="50"
+                aria-valuetext="50% original, 50% ASCII"
+              ></div>
+            </div>
           </div>
-          <p class="muted peek-hint">Hold <kbd>O</kbd> to peek at the original</p>
+          <p id="drop-hint">Drop an image or video</p>
         </section>
+        <p id="info" class="muted"></p>
+        <p id="status" role="status"></p>
+      </div>
 
-        <section>
-          <h2>Conversion</h2>
-          <label class="field"><span>Width</span><input id="width" type="range" min="10" max="300" value="100" /><output id="width-value"></output></label>
-          <label class="field">
-            <span>Ramp</span>
-            <select id="ramp">
-              <option value="standard">standard</option>
-              <option value="detailed">detailed</option>
-              <option value="blocks">blocks</option>
-              <option value="minimal">minimal</option>
-              <option value="custom">custom…</option>
-            </select>
-          </label>
-          <label class="field" id="custom-ramp-label" hidden>
-            <span>Characters</span><input id="custom-ramp" type="text" value=" .oO@" spellcheck="false" title="Lightest first" />
-          </label>
-          <label class="field"><span>Brightness</span><input id="brightness" type="range" min="-1" max="1" step="0.05" value="0" /><output id="brightness-value"></output></label>
-          <label class="field"><span>Contrast</span><input id="contrast" type="range" min="0" max="3" step="0.05" value="1" /><output id="contrast-value"></output></label>
-          <label class="field"><span>Gamma</span><input id="gamma" type="range" min="0.2" max="3" step="0.05" value="1" /><output id="gamma-value"></output></label>
-          <div class="checks">
-            <label><input id="invert" type="checkbox" /> Invert</label>
-            <label><input id="color" type="checkbox" checked /> Colour</label>
-            <label><input id="dither" type="checkbox" /> Dither</label>
-          </div>
-        </section>
-
-        <section>
-          <h2>Look</h2>
-          <label class="field">
-            <span>Font</span>
-            <select id="font">
-              <option value="jetbrains">JetBrains Mono</option>
-              <option value="system">System monospace</option>
-              <option value="courier">Courier New</option>
-            </select>
-          </label>
-          <div class="checks">
-            <label><input id="bg" type="color" value="#0c0c0c" /> Background</label>
-            <label><input id="fg" type="color" value="#d8d8d8" /> Text</label>
-          </div>
-        </section>
-
-        <section>
-          <h2>Export</h2>
+      <form id="controls" autocomplete="off">
+        <div class="switch" role="group" aria-label="Tools">
+          <button type="button" aria-controls="adjust" aria-pressed="true">Adjust</button>
+          <button type="button" aria-controls="save" aria-pressed="false">Export</button>
+        </div>
+        <div id="adjust">
+          <section>
+            <label class="field"><span>Width</span><input id="width" type="range" min="10" max="300" value="100" /><output id="width-value"></output></label>
+            <label class="field">
+              <span>Ramp</span>
+              <select id="ramp">
+                <option value="standard">Standard</option>
+                <option value="detailed" selected>Detailed</option>
+                <option value="blocks">Blocks</option>
+                <option value="minimal">Minimal</option>
+                <option value="custom">Custom…</option>
+              </select>
+            </label>
+            <label class="field" id="custom-ramp-label" hidden>
+              <span>Characters</span><input id="custom-ramp" type="text" value=" .oO@" spellcheck="false" title="Lightest first" />
+            </label>
+            <label class="field"><span>Brightness</span><input id="brightness" type="range" min="-1" max="1" step="0.05" value="0" /><output id="brightness-value"></output></label>
+            <label class="field"><span>Contrast</span><input id="contrast" type="range" min="0" max="3" step="0.05" value="1" /><output id="contrast-value"></output></label>
+            <label class="field"><span>Gamma</span><input id="gamma" type="range" min="0.2" max="3" step="0.05" value="1.35" /><output id="gamma-value"></output></label>
+            <div class="checks">
+              <label><input id="invert" type="checkbox" /> Invert</label>
+              <label><input id="color" type="checkbox" checked /> Colour</label>
+              <label><input id="dither" type="checkbox" /> Dither</label>
+            </div>
+          </section>
+          <section>
+            <h2>Typography &amp; colour</h2>
+            <label class="field">
+              <span>Font</span>
+              <select id="font">
+                <option value="jetbrains">JetBrains Mono</option>
+                <option value="system">System monospace</option>
+                <option value="courier">Courier New</option>
+              </select>
+            </label>
+            <div class="checks">
+              <label><input id="bg" type="color" value="#0c0c0c" /> Background</label>
+              <label><input id="fg" type="color" value="#d8d8d8" /> Text</label>
+            </div>
+          </section>
+        </div>
+        <section id="save" hidden>
           <div class="row">
             <select id="format" aria-label="Image format">
               <option value="png">PNG</option>
@@ -129,33 +153,13 @@
             <button type="button" id="download-html">.html</button>
           </div>
         </section>
-
-        <p id="info" class="muted"></p>
-        <p id="status" role="status"></p>
       </form>
-
-      <section id="stage" aria-label="Output">
-        <div id="compare-box">
-          <canvas id="preview" role="img" aria-label="ASCII art preview"></canvas>
-          <!-- The original image, drawn in exactly the preview's box and revealed with a clip. Never exported. -->
-          <canvas id="original" role="img" aria-label="Original image" hidden></canvas>
-          <div id="divider" hidden>
-            <div
-              id="divider-handle"
-              role="slider"
-              tabindex="0"
-              aria-label="Compare original and ASCII"
-              aria-orientation="horizontal"
-              aria-valuemin="0"
-              aria-valuemax="100"
-              aria-valuenow="50"
-              aria-valuetext="50% original, 50% ASCII"
-            ></div>
-          </div>
-        </div>
-        <p id="drop-hint">Drop an image or video</p>
-      </section>
     </main>
+    <footer>
+      <span>Converted on your device</span>
+      <a href="https://github.com/SirMacke/ASCII-Converter" target="_blank" rel="noopener noreferrer">Source &amp; CLI ↗</a>
+      <a href="./JetBrainsMono-OFL.txt" target="_blank" rel="noopener noreferrer">Font licence ↗</a>
+    </footer>
 
     <script type="module" src="./main.ts"></script>
   </body>

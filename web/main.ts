@@ -187,7 +187,7 @@ function schedule(): void {
  */
 function drawPreview(): void {
   if (!art) return;
-  const narrow = matchMedia('(max-width: 760px)').matches;
+  const narrow = !matchMedia('(min-width: 660px) and (min-height: 360px)').matches;
   const dpr = window.devicePixelRatio || 1;
   const fitted = fitFontSize(
     art.columns,
@@ -533,6 +533,18 @@ controls.addEventListener('input', (e) => {
   if (target === sample || target === fileInput) return;
   schedule();
 });
+// Keep both groups mounted so switching panels preserves export and conversion settings.
+const panels = controls.querySelectorAll<HTMLButtonElement>('.switch button');
+for (const button of panels) {
+  button.addEventListener('click', () => {
+    for (const choice of panels) {
+      const selected = choice === button;
+      choice.setAttribute('aria-pressed', String(selected));
+      byId(choice.getAttribute('aria-controls')!).hidden = !selected;
+    }
+    controls.scrollTop = 0;
+  });
+}
 controls.addEventListener('submit', (e) => e.preventDefault());
 new ResizeObserver(() => schedule()).observe(stage);
 
