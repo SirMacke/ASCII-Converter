@@ -77,6 +77,13 @@ describe('GIF frames outside the logical screen', () => {
     expect(pixel(last, 4, 3, 1)).toEqual([0, 0, 0, 0]);
   });
 
+  it('leaves the bytes it is given alone, also when they are a Buffer', () => {
+    const file = Buffer.from(makeGif(3, 1, [{ x: 2, y: 0, width: 1, height: 1, pixels: [31] }]));
+    const before = Buffer.from(file);
+    decodeGifFrames(file);
+    expect(file.equals(before)).toBe(true);
+  });
+
   it('decodes ordinary GIFs exactly as omggif blits them', () => {
     const bytes = readFileSync(new URL('../examples/orbit.gif', import.meta.url));
     const reader = new GifReader(bytes);
@@ -85,6 +92,54 @@ describe('GIF frames outside the logical screen', () => {
     for (let i = 0; i < reader.numFrames(); i++) {
       reader.decodeAndBlitFrameRGBA(i, canvas);
       expect(Buffer.compare(Buffer.from(frames[i]!.data), Buffer.from(canvas)), `frame ${i}`).toBe(0);
+    }
+  });
+});
+
+describe('GIF frames with damaged LZW data', () => {
+  /** A 4x1 black and white GIF whose image data is these 3-bit codes. 4 is the clear code, 5 the end code. */
+  function withCodes(codes: number[], blockSize = 255): Uint8Array {
+    const data = new Uint8Array(Math.ceil((codes.length * 3) / 8));
+    codes.forEach((code, i) => {
+      for (let b = 0; b < 3; b++) data[(i * 3 + b) >> 3]! |= ((code >> b) & 1) << ((i * 3 + b) & 7);
+    });
+    const blocks: number[] = [];
+    for (let i = 0; i < data.length; i += blockSize) {
+      const block = data.subarray(i, i + blockSize);
+      blocks.push(block.length, ...block);
+    }
+    const header = [...Buffer.from('GIF89a'), 4, 0, 1, 0, 0x80, 0, 0, 0, 0, 0, 255, 255, 255];
+    return Uint8Array.from([...header, 0x2c, 0, 0, 0, 0, 4, 0, 1, 0, 0, 2, ...blocks, 0, 0x3b]);
+  }
+  const reds = (bytes: Uint8Array): number[] => [0, 1, 2, 3].map((x) => pixel(decodeGifFrames(bytes)[0]!.data, 4, x, 0)[0]!);
+
+  // Without the check, omggif never returns from this file.
+  it('does not hang on a code for a table entry that does not exist', () => {
+    expect(reds(withCodes([6, 0, 6]))).toEqual([0, 0, 0, 0]);
+  });
+
+  it('keeps the pixels before the damage, also when the bad code spans two blocks', () => {
+    // White, black, then the bad code: the rest is colour 0, as in any frame that is too short.
+    for (const blockSize of [1, 255]) expect(reds(withCodes([4, 1, 0, 7, 1, 1], blockSize))).toEqual([255, 0, 0, 0]);
+  });
+
+  it('accepts the code for the entry that is about to be added', () => {
+    expect(reds(withCodes([4, 1, 6, 1, 5]))).toEqual([255, 255, 255, 255]);
+  });
+
+  it('decodes or rejects a real GIF with any damage, and always finishes', () => {
+    const orbit = readFileSync(new URL('../examples/orbit.gif', import.meta.url));
+    let seed = 1;
+    const random = (n: number): number => (seed = (seed * 48271) % 2147483647) % n;
+    const { data_offset: start, data_length: length } = new GifReader(orbit).frameInfo(0);
+    for (let i = 0; i < 200; i++) {
+      const bytes = Uint8Array.from(orbit);
+      for (let n = 0; n < 5; n++) bytes[start + random(length)] = random(256);
+      try {
+        expect(decodeGifFrames(bytes, { firstOnly: true })).toHaveLength(1);
+      } catch (error) {
+        expect(error).toBeInstanceOf(Error);
+      }
     }
   });
 });
