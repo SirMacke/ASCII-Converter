@@ -145,11 +145,16 @@ function checkPngData(file: Buffer): void {
   const expected = interlaced
     ? Math.ceil((width * height * channels * depth) / 8) + 2 * (2 * height + 8)
     : (Math.ceil((width * channels * depth) / 8) + 1) * height;
+  const stream = Buffer.concat(data);
+  // The 2-byte zlib header: method 8, a window of at most 32 KB, no preset dictionary, and a multiple of 31.
+  const [method = 0, flags = 0] = stream;
+  if (stream.length > 0 && ((method & 15) !== 8 || method >> 4 > 7 || flags & 32 || (method * 256 + flags) % 31 !== 0)) {
+    throw new Error('its image data has an invalid header');
+  }
   let size: number;
   try {
-    // Without the 2-byte zlib header, so that a wrong checksum at the end is ignored, as in pngjs.
-    const stream = Buffer.concat(data).subarray(2);
-    size = inflateRawSync(stream, { maxOutputLength: expected, finishFlush: constants.Z_SYNC_FLUSH }).length;
+    // Without that header, so that a wrong checksum at the end is ignored, as in pngjs.
+    size = inflateRawSync(stream.subarray(2), { maxOutputLength: expected, finishFlush: constants.Z_SYNC_FLUSH }).length;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ERR_BUFFER_TOO_LARGE') throw error;
     throw new Error(`it has more image data than ${width}×${height} pixels need`, { cause: error });

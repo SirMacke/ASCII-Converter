@@ -324,6 +324,15 @@ describe('decoders', () => {
         'Could not decode PNG: part of the image data is missing',
       );
     }
+    // Another compression method, a preset dictionary, and a header that fails its own check.
+    const good = rawPng([20], false, rows);
+    const at = good.indexOf('IDAT') + 4;
+    for (const [method, flags] of [[0x79, 0x9b], [0x78, 0xbb], [0x78, 0x9d]]) {
+      const bad = Buffer.from(good);
+      bad[at] = method!;
+      bad[at + 1] = flags!;
+      expect(() => decodeImage(bad), `${method} ${flags}`).toThrow('Could not decode PNG: its image data has an invalid header');
+    }
   });
 
   it('names the format when a file is corrupt', () => {
