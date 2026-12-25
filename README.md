@@ -57,7 +57,7 @@ npm run dev:web      # http://localhost:5173/
 npm run build:web    # static files in web/dist with relative paths, host anywhere
 ```
 
-Every push to `master` runs the tests, builds the page and deploys `web/dist` to GitHub Pages ([`.github/workflows/pages.yml`](.github/workflows/pages.yml)). The workflow can also be started by hand from the Actions tab. It needs Settings → Pages → Source set to "GitHub Actions" once.
+Every pull request gets a type check, the tests and a build of the page ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)). Every push to `master` runs the same checks, builds the page and deploys `web/dist` to GitHub Pages ([`.github/workflows/pages.yml`](.github/workflows/pages.yml)). The workflow can also be started by hand from the Actions tab. It needs Settings → Pages → Source set to "GitHub Actions" once.
 
 ## Command line
 
