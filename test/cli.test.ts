@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { crc32, deflateSync } from 'node:zlib';
 import jpeg from 'jpeg-js';
 import { GifWriter } from 'omggif';
 import pngjs from 'pngjs';
@@ -26,6 +27,27 @@ function makePng(width: number, height: number, rgba: number[]): Buffer {
   const img = new pngjs.PNG({ width, height });
   img.data = Buffer.from(rgba);
   return pngjs.PNG.sync.write(img);
+}
+
+function pngChunk(type: string, data: Buffer): Buffer {
+  const out = Buffer.alloc(12 + data.length);
+  out.writeUInt32BE(data.length, 0);
+  out.write(type, 4, 'latin1');
+  data.copy(out, 8);
+  out.writeUInt32BE(crc32(out.subarray(4, 8 + data.length)), 8 + data.length);
+  return out;
+}
+
+/** An 8-bit grey PNG written by hand: one header per size, then the given image data. */
+function rawPng(sizes: number[], interlaced: boolean, data: Buffer): Buffer {
+  const headers = sizes.map((size) => {
+    const header = Buffer.from([0, 0, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0, interlaced ? 1 : 0]);
+    header.writeUInt32BE(size, 0);
+    header.writeUInt32BE(size, 4);
+    return pngChunk('IHDR', header);
+  });
+  const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  return Buffer.concat([signature, ...headers, pngChunk('IDAT', deflateSync(data)), pngChunk('IEND', Buffer.alloc(0))]);
 }
 
 /** Two 2x2 frames: black, then white, 20 ms each. */
@@ -271,6 +293,21 @@ describe('decoders', () => {
     huge.writeUInt16LE(65535, 8);
     expect(() => decodeFrames(huge)).toThrow(/65535×65535 pixels/);
     expect(MAX_PIXELS).toBe(100_000_000);
+  });
+
+  it('refuses a PNG that holds far more data than its header says', () => {
+    // The seven interlacing passes of an 8x8 image: rows of 1, 1, 2, 2, 4, 4 and 8 pixels, each after a filter byte.
+    const rows = [1, 1, 2, 2, 2, 4, 4, 4, 4, 4, 4, 8, 8, 8, 8].map((n) => Buffer.concat([Buffer.alloc(1), Buffer.alloc(n, 200)]));
+    const good = decodeImage(rawPng([8], true, Buffer.concat(rows)));
+    expect(good.data).toHaveLength(8 * 8 * 4);
+    expect(good.data.every((v, i) => v === (i % 4 === 3 ? 255 : 200))).toBe(true);
+
+    const bomb = rawPng([8], true, Buffer.concat([...rows, Buffer.alloc(1e6)]));
+    expect(bomb.length).toBeLessThan(2000);
+    expect(() => decodeImage(bomb)).toThrow('Could not decode PNG: it has more image data than 8×8 pixels need');
+    // pngjs lets the second header win, which would get past the pixel limit.
+    const twoHeaders = rawPng([8, 1000], false, Buffer.alloc(1001 * 1000));
+    expect(() => decodeImage(twoHeaders, { maxPixels: 64 })).toThrow('Could not decode PNG: it has more than one header');
   });
 
   it('names the format when a file is corrupt', () => {

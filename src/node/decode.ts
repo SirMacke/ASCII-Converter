@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { inflateSync } from 'node:zlib';
 import jpeg from 'jpeg-js';
 import pngjs from 'pngjs';
 import type { PixelData } from '../core/convert.js';
@@ -99,8 +100,43 @@ function decodePng(bytes: Uint8Array, maxPixels: number): DecodedImage {
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     checkPixels(view.getUint32(16), view.getUint32(20), maxPixels);
   }
-  const png = pngjs.PNG.sync.read(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
+  const file = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  checkPngData(file);
+  const png = pngjs.PNG.sync.read(file);
   return { data: new Uint8Array(png.data.buffer, png.data.byteOffset, png.data.byteLength), width: png.width, height: png.height };
+}
+
+/**
+ * Refuse two kinds of small PNG that make pngjs use far more memory than the
+ * size in the header suggests: it lets a second header replace the first one,
+ * and it inflates interlaced images without a limit.
+ */
+function checkPngData(file: Buffer): void {
+  const data: Buffer[] = [];
+  // After the 8-byte signature, every chunk is a length, a type, the content and a checksum.
+  for (let at = 8; at + 8 <= file.length; ) {
+    const length = file.readUInt32BE(at);
+    const type = file.toString('latin1', at + 4, at + 8);
+    if (type === 'IHDR' && at > 8) throw new Error('it has more than one header');
+    if (type === 'IDAT') data.push(file.subarray(at + 8, at + 8 + length));
+    at += 12 + length;
+  }
+  if (file.length < 29 || file[28] !== 1) return; // Not interlaced: pngjs stops at the expected size.
+
+  const width = file.readUInt32BE(16);
+  const height = file.readUInt32BE(20);
+  const depth = file[24]!;
+  const channels = [1, 0, 3, 1, 2, 0, 4][file[25]!];
+  if (!channels || depth > 16) return; // pngjs refuses these from the header.
+  // The seven passes have fewer than 2 * height + 8 rows together. Each row
+  // starts with a filter byte and is rounded up to whole bytes.
+  const maxOutputLength = Math.ceil((width * height * channels * depth) / 8) + 2 * (2 * height + 8);
+  try {
+    inflateSync(Buffer.concat(data), { maxOutputLength });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ERR_BUFFER_TOO_LARGE') throw error;
+    throw new Error(`it has more image data than ${width}×${height} pixels need`, { cause: error });
+  }
 }
 
 function decodeJpeg(bytes: Uint8Array, maxPixels: number): DecodedImage {
