@@ -58,7 +58,7 @@ export function* gifFrames(bytes: Uint8Array, options: GifOptions = {}): Generat
     // that lies on the logical screen. Blitting straight onto the screen
     // would wrap rows of a frame that sticks out past the right edge.
     scratch.fill(0, 0, maxW * info.height * 4);
-    frameReader.decodeAndBlitFrameRGBA(i, scratch);
+    withoutConsoleLog(() => frameReader.decodeAndBlitFrameRGBA(i, scratch));
     const clip = clipRect(info, width, height);
     for (let y = clip.y0; y < clip.y1; y++) {
       let src = ((y - info.y) * maxW + (clip.x0 - info.x)) * 4;
@@ -80,6 +80,21 @@ export function* gifFrames(bytes: Uint8Array, options: GifOptions = {}): Generat
     } else if (previous) {
       canvas.set(previous);
     }
+  }
+}
+
+/**
+ * omggif reports frame data of the wrong length with console.log and has no
+ * option to turn that off. In the CLI it would end up in the art on stdout.
+ * `fn` must be synchronous, so nobody else's logging is lost.
+ */
+function withoutConsoleLog(fn: () => void): void {
+  const { log } = console;
+  console.log = () => {};
+  try {
+    fn();
+  } finally {
+    console.log = log;
   }
 }
 

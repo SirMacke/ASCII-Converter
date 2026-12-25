@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { GifReader, GifWriter, type FrameOptions } from 'omggif';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { clipRect, decodeGifFrames } from '../src/formats/gif.js';
 
 interface TestFrame {
@@ -85,6 +85,34 @@ describe('GIF frames outside the logical screen', () => {
     for (let i = 0; i < reader.numFrames(); i++) {
       reader.decodeAndBlitFrameRGBA(i, canvas);
       expect(Buffer.compare(Buffer.from(frames[i]!.data), Buffer.from(canvas)), `frame ${i}`).toBe(0);
+    }
+  });
+});
+
+describe('GIF frames with the wrong amount of data', () => {
+  /** Two frames of 2 x `actual` pixels, with headers changed to claim 2 x `claimed`. */
+  function mismatched(actual: number, claimed: number): Uint8Array {
+    const pixels = new Array(2 * actual).fill(31);
+    const frame = { x: 0, y: 0, width: 2, height: actual, pixels };
+    const bytes = makeGif(2, 4, [frame, frame]);
+    const reader = new GifReader(bytes);
+    // No local palette: the image descriptor is the 10 bytes before the data.
+    for (let i = 0; i < 2; i++) bytes[reader.frameInfo(i).data_offset - 10 + 7] = claimed;
+    return bytes;
+  }
+
+  it('decodes short and long frames without printing, and leaves console.log in place', () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const before = console.log;
+    try {
+      const short = decodeGifFrames(mismatched(2, 4));
+      expect(short).toHaveLength(2);
+      expect(pixel(short[0]!.data, 2, 1, 1)).toEqual([255, 255, 255, 255]);
+      expect(decodeGifFrames(mismatched(4, 2))).toHaveLength(2);
+      expect(log).not.toHaveBeenCalled();
+      expect(console.log).toBe(before);
+    } finally {
+      log.mockRestore();
     }
   });
 });
