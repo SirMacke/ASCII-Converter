@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { linkSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -209,6 +209,41 @@ describe('cli', () => {
     expect(await run([noExt, '-o', noExt])).toMatchObject({ code: 2, stderr: expect.stringContaining('refusing to overwrite') });
     expect(readFileSync(copy)).toEqual(readFileSync(png));
     expect(readFileSync(noExt)).toEqual(readFileSync(png));
+  });
+
+  it('refuses every common image file name', async () => {
+    for (const ext of ['.jfif', '.jpe', '.heic', '.heif', '.svg', '.ico']) {
+      const res = await run([png, '-o', join(dir, `new${ext}`)]);
+      expect(res, ext).toMatchObject({ code: 2, stderr: expect.stringContaining('not images') });
+    }
+  });
+
+  it('refuses to write text over a picture reached by another name', async () => {
+    const photo = join(dir, 'photo');
+    const other = join(dir, 'other.txt');
+    const hardLink = join(dir, 'hard.txt');
+    writeFileSync(photo, readFileSync(png));
+    writeFileSync(other, makeJpeg());
+    linkSync(photo, hardLink);
+    const outs = [other, hardLink];
+    // Creating symlinks on Windows needs extra rights.
+    if (process.platform !== 'win32') {
+      const soft = join(dir, 'soft.txt');
+      symlinkSync(photo, soft);
+      outs.push(soft);
+    }
+    for (const out of outs) {
+      expect(await run([photo, '-o', out]), out).toMatchObject({ code: 2, stderr: expect.stringContaining('existing picture') });
+    }
+    expect(readFileSync(photo)).toEqual(readFileSync(png));
+    expect(readFileSync(other)).toEqual(makeJpeg());
+  });
+
+  it('still overwrites existing text with --out, even text that starts like a BMP', async () => {
+    const txt = join(dir, 'old.txt');
+    writeFileSync(txt, 'BMBMBMBMBMBMBMBMBMBM\n');
+    expect((await run([png, '-w', '4', '--char-aspect', '1', '-r', ' #', '-o', txt])).code).toBe(0);
+    expect(readFileSync(txt, 'utf8')).toBe('  ##\n  ##\n');
   });
 
   it('plays an animation once when stdout is not a terminal', async () => {

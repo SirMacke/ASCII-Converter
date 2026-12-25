@@ -105,7 +105,7 @@ The CLI writes text, ANSI or HTML. It can't write PNG/JPEG images: rendering gly
 | `--char-aspect <n>` | `2` | Height of a character cell divided by its width. Most terminal fonts are close to 2. |
 | `-a, --animate` | off | Play every frame of an animated GIF. The height is capped to the terminal so frames redraw in place. |
 | `--loops <n>` | forever in a terminal, once when piped | With `--animate`, stop after `n` loops. |
-| `-o, --out <file>` | stdout | `.html` or `.htm` writes a web page. Any other extension writes text (with ANSI codes if `--color` is on). Image file names (`.png`, `.jpg` and so on) and the input file itself are refused, so a typo can't overwrite a picture with text. Other existing files are overwritten. |
+| `-o, --out <file>` | stdout | `.html` or `.htm` writes a web page. Any other extension writes text (with ANSI codes if `--color` is on). Image file names (`.png`, `.jpg` and so on), the input file itself and existing JPEG, PNG, GIF, WebP, BMP and TIFF files under any name are refused, so a typo can't overwrite a picture with text. Other existing files are overwritten. |
 
 Ramp presets:
 
