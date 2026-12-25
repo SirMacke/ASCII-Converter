@@ -117,7 +117,7 @@ function decodeJpeg(bytes: Uint8Array, maxPixels: number): DecodedImage {
 
 /** Width and height from a JPEG's start-of-frame header, if one comes before the image data. */
 export function jpegSize(bytes: Uint8Array): { width: number; height: number } | undefined {
-  let i = 2;
+  let i = skipFill(bytes, 2);
   while (i + 9 <= bytes.length && bytes[i] === 0xff) {
     const marker = bytes[i + 1]!;
     if (marker === 0xda || marker === 0xd9) break; // Start of scan / end of image
@@ -125,15 +125,20 @@ export function jpegSize(bytes: Uint8Array): { width: number; height: number } |
     if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
       return { height: (bytes[i + 5]! << 8) | bytes[i + 6]!, width: (bytes[i + 7]! << 8) | bytes[i + 8]! };
     }
-    i += 2 + ((bytes[i + 2]! << 8) | bytes[i + 3]!);
+    i = skipFill(bytes, i + 2 + ((bytes[i + 2]! << 8) | bytes[i + 3]!));
   }
   return undefined;
 }
 
+/** A JPEG marker may have extra 0xff bytes in front. Move on to the last one, which starts the marker. */
+function skipFill(bytes: Uint8Array, i: number): number {
+  while (bytes[i] === 0xff && bytes[i + 1] === 0xff) i++;
+  return i;
+}
 
 /** Read the EXIF orientation tag (1-8) from a JPEG, or 1 if there is none. */
 export function jpegOrientation(bytes: Uint8Array): number {
-  let i = 2;
+  let i = skipFill(bytes, 2);
   while (i + 4 <= bytes.length && bytes[i] === 0xff) {
     const marker = bytes[i + 1]!;
     if (marker === 0xda || marker === 0xd9) break; // Start of scan / end of image
@@ -156,7 +161,7 @@ export function jpegOrientation(bytes: Uint8Array): number {
       }
       break;
     }
-    i += 2 + length;
+    i = skipFill(bytes, i + 2 + length);
   }
   return 1;
 }

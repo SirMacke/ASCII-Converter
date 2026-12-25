@@ -259,6 +259,21 @@ describe('decoders', () => {
     expect(img.data[(12 * 8 + 4) * 4]).toBeGreaterThan(215);
   });
 
+  it('reads JPEG headers with padding bytes before the markers', () => {
+    const plain = makeRotatedJpeg();
+    const app1End = 2 + 2 + 34;
+    for (const n of [1, 2, 3]) {
+      const fill = Buffer.alloc(n, 0xff);
+      // Padding before the EXIF segment and before the one after it.
+      const bytes = Buffer.concat([plain.subarray(0, 2), fill, plain.subarray(2, app1End), fill, plain.subarray(app1End)]);
+      expect(jpegOrientation(bytes), `${n} bytes`).toBe(6);
+      expect(jpegSize(bytes), `${n} bytes`).toEqual({ width: 16, height: 8 });
+      expect(decodeImage(bytes)).toEqual(decodeImage(plain));
+    }
+    expect(jpegOrientation(Buffer.from([0xff, 0xd8, 0xff, 0xff, 0xff]))).toBe(1);
+    expect(jpegSize(Buffer.from([0xff, 0xd8, 0xff, 0xff, 0xff]))).toBeUndefined();
+  });
+
   it('checks the pixel limit from the header of every format', () => {
     expect(jpegSize(makeJpeg())).toEqual({ width: 16, height: 8 });
     expect(() => decodeImage(makeJpeg(), { maxPixels: 127 })).toThrow(/16×8 pixels, over the limit of 127/);
