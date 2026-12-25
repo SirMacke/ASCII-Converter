@@ -96,6 +96,20 @@ describe('GIF frames outside the logical screen', () => {
   });
 });
 
+describe('clipRect', () => {
+  it('clips negative offsets and oversized frames to the screen', () => {
+    expect(clipRect({ x: -2, y: -1, width: 5, height: 5 }, 4, 2)).toEqual({ x0: 0, y0: 0, x1: 3, y1: 2 });
+    expect(clipRect({ x: 1, y: 1, width: 10, height: 10 }, 4, 2)).toEqual({ x0: 1, y0: 1, x1: 4, y1: 2 });
+  });
+
+  it('returns an empty rectangle for frames off the screen', () => {
+    const off = clipRect({ x: 10, y: 0, width: 2, height: 2 }, 4, 2);
+    expect(off.x1 - off.x0).toBe(0);
+    const left = clipRect({ x: -5, y: 0, width: 2, height: 2 }, 4, 2);
+    expect(left.x1 - left.x0).toBe(0);
+  });
+});
+
 describe('GIF frames with damaged LZW data', () => {
   /** A 4x1 black and white GIF whose image data is these 3-bit codes. 4 is the clear code, 5 the end code. */
   function withCodes(codes: number[], blockSize = 255): Uint8Array {
@@ -141,19 +155,5 @@ describe('GIF frames with damaged LZW data', () => {
         expect(error).toBeInstanceOf(Error);
       }
     }
-  });
-});
-
-describe('clipRect', () => {
-  it('clips negative offsets and oversized frames to the screen', () => {
-    expect(clipRect({ x: -2, y: -1, width: 5, height: 5 }, 4, 2)).toEqual({ x0: 0, y0: 0, x1: 3, y1: 2 });
-    expect(clipRect({ x: 1, y: 1, width: 10, height: 10 }, 4, 2)).toEqual({ x0: 1, y0: 1, x1: 4, y1: 2 });
-  });
-
-  it('returns an empty rectangle for frames off the screen', () => {
-    const off = clipRect({ x: 10, y: 0, width: 2, height: 2 }, 4, 2);
-    expect(off.x1 - off.x0).toBe(0);
-    const left = clipRect({ x: -5, y: 0, width: 2, height: 2 }, 4, 2);
-    expect(left.x1 - left.x0).toBe(0);
   });
 });
