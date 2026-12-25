@@ -132,9 +132,18 @@ describe('GIF frames with damaged LZW data', () => {
     expect(reds(withCodes([6, 0, 6]))).toEqual([0, 0, 0, 0]);
   });
 
+  it.each([
+    [0, [0x05, 0xd3]],
+    [1, [0x60, 0x78]],
+  ])('does not hang when the minimum code size is %i', (minSize, data) => {
+    const header = [...Buffer.from('GIF89a'), 64, 0, 64, 0, 0x80, 0, 0, 0, 0, 0, 255, 255, 255];
+    const bytes = Uint8Array.from([...header, 0x2c, 0, 0, 0, 0, 64, 0, 64, 0, 0, minSize, data.length, ...data, 0, 0x3b]);
+    expect(decodeGifFrames(bytes)).toHaveLength(1);
+  });
+
   it('keeps the pixels before the damage, also when the bad code spans two blocks', () => {
-    // White, black, then the bad code: the rest is colour 0, as in any frame that is too short.
-    for (const blockSize of [1, 255]) expect(reds(withCodes([4, 1, 0, 7, 1, 1], blockSize))).toEqual([255, 0, 0, 0]);
+    // White, then the bad code: the rest is colour 0, as in any frame that is too short.
+    for (const blockSize of [1, 255]) expect(reds(withCodes([4, 1, 7, 1, 1], blockSize))).toEqual([255, 0, 0, 0]);
   });
 
   it('accepts the code for the entry that is about to be added', () => {

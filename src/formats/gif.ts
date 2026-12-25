@@ -185,7 +185,7 @@ function endAtBadCode(bytes: Uint8Array, offset: number): void {
     }
     if (started && next < 4096) {
       next++;
-      if (next === 1 << size && size < 12) size++;
+      if (next >= 1 << size && size < 12) size++; // Minimum sizes 0 and 1 start out past the limit.
     }
     started = true;
   }
