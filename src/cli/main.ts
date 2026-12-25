@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
-import { readFile, writeFile } from 'node:fs/promises';
+import { open, readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, extname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { RAMPS, convert, toAnsi, toHtml, toText, type ColorDepth, type ConvertOptions } from '../core/index.js';
-import { iterateFrames, type DecodedFrame } from '../node/decode.js';
+import { detectFormat, iterateFrames, type DecodedFrame } from '../node/decode.js';
 
 export interface CliIO {
   stdout: NodeJS.WritableStream & { isTTY?: boolean; columns?: number; rows?: number };
@@ -35,7 +35,7 @@ Options:
       --loops <n>        With --animate, stop after n loops (default: forever in a
                          terminal, once when piped)
   -o, --out <file>       Write to a file. .html or .htm writes a web page, anything else
-                         plain text. Image file names are refused.
+                         plain text. Image file names and existing pictures are refused.
   -h, --help             Show this help
   -v, --version          Show the version
 
@@ -84,7 +84,9 @@ const OPTIONS = {
 } as const;
 
 /** File types --out refuses, because the CLI writes text and would clobber an image. */
-const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.tif', '.tiff', '.avif']);
+const IMAGE_EXTENSIONS = new Set([
+  '.png', '.jpg', '.jpeg', '.jpe', '.jfif', '.gif', '.webp', '.bmp', '.tif', '.tiff', '.avif', '.heic', '.heif', '.svg', '.ico',
+]);
 
 /**
  * parseArgs reads "-b -0.2" as a missing value followed by an unknown
@@ -170,6 +172,9 @@ async function run(argv: string[], io: CliIO): Promise<number> {
     }
     if (source !== '-' && resolve(values.out) === resolve(source)) {
       throw new UsageError('--out is the input file; refusing to overwrite it');
+    }
+    if (await holdsPicture(values.out)) {
+      throw new UsageError(`"${values.out}" is an existing picture; refusing to overwrite it with text`);
     }
   }
   const bytes = source === '-' ? await readStream(io.stdin) : await readInput(source);
@@ -285,6 +290,30 @@ async function readInput(path: string): Promise<Uint8Array> {
     if (code === 'ENOENT') throw new Error(`no such file: ${path}`);
     if (code === 'EISDIR') throw new Error(`${path} is a directory, not an image`);
     throw error;
+  }
+}
+
+/**
+ * Whether a path leads to an existing picture, judged by its content. This
+ * also catches the input file reached by another name, such as a link.
+ */
+async function holdsPicture(path: string): Promise<boolean> {
+  try {
+    // Opening a pipe or a device could block or consume its data.
+    if (!(await stat(path)).isFile()) return false;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    throw error;
+  }
+  const file = await open(path);
+  try {
+    const { buffer, bytesRead } = await file.read(Buffer.alloc(16), 0, 16, 0);
+    const head = buffer.subarray(0, bytesRead);
+    const format = detectFormat(head);
+    // ASCII art can start with "BM" too, but a BMP header has zero bytes.
+    return format === 'bmp' ? head.includes(0) : format !== undefined;
+  } finally {
+    await file.close();
   }
 }
 
