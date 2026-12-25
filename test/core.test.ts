@@ -161,6 +161,8 @@ describe('convert', () => {
     expect(() => convert({ data: new Uint8Array(4), width: 2, height: 1 })).toThrow(/too short/);
     expect(() => convert(grey(1, 1, [0]), { ramp: 'x' })).toThrow(/at least 2 characters/);
     expect(() => convert(grey(1, 1, [0]), { ramp: null as unknown as string })).toThrow(/^ramp must be a string, got null/);
+    const reversed = resolveRamp('blocks').reverse() as unknown as string;
+    expect(convert(grey(1, 1, [0]), { ramp: reversed, width: 1, height: 1 }).chars).toEqual(['█']);
     expect(() => convert(grey(1, 1, [0]), { gamma: 0 })).toThrow(/gamma/);
     expect(() => convert(grey(1, 1, [0]), { contrast: -1 })).toThrow(/contrast/);
     expect(() => convert(grey(1, 1, [0]), { brightness: Number.NaN })).toThrow(/brightness/);
