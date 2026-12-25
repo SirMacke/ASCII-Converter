@@ -26,6 +26,8 @@ export function isRampName(value: string): value is RampName {
  * characters (split by code point, so non-ASCII ramps work).
  */
 export function resolveRamp(ramp: string = 'standard'): string[] {
+  // An array of characters is not documented, but it is what this function returns, so passing one on works.
+  if (typeof ramp !== 'string' && !Array.isArray(ramp)) throw new TypeError(`ramp must be a string, got ${String(ramp)}`);
   const chars = Array.from(isRampName(ramp) ? RAMPS[ramp] : ramp);
   if (chars.length < 2) {
     throw new RangeError(

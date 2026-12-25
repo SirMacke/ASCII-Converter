@@ -18,7 +18,11 @@ export interface AsciifyOptions extends ConvertOptions {
  * text when `color` is set (`true` means truecolor).
  */
 export function asciify(image: PixelData, options: AsciifyOptions = {}): string {
+  const { color } = options;
+  if (color && color !== true && color !== 'truecolor' && color !== '256') {
+    throw new RangeError(`color must be true, false, "truecolor" or "256", got ${JSON.stringify(color)}`);
+  }
   const art = convert(image, options);
-  if (!options.color) return toText(art);
-  return toAnsi(art, options.color === true ? 'truecolor' : options.color);
+  if (!color) return toText(art);
+  return toAnsi(art, color === true ? 'truecolor' : color);
 }

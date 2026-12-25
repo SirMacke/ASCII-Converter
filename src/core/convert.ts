@@ -57,6 +57,8 @@ export function gridSize(
   imageHeight: number,
   options: Pick<ConvertOptions, 'width' | 'height' | 'charAspect'> = {},
 ): GridSize {
+  positive('image width', imageWidth);
+  positive('image height', imageHeight);
   const charAspect = options.charAspect ?? DEFAULT_CHAR_ASPECT;
   positive('charAspect', charAspect);
   if (options.width !== undefined) positiveInt('width', options.width);
