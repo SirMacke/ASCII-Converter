@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { inflateSync } from 'node:zlib';
+import { constants, inflateRawSync } from 'node:zlib';
 import jpeg from 'jpeg-js';
 import pngjs from 'pngjs';
 import type { PixelData } from '../core/convert.js';
@@ -117,9 +117,9 @@ function decodePng(bytes: Uint8Array, maxPixels: number): DecodedImage {
 }
 
 /**
- * Refuse two kinds of small PNG that make pngjs use far more memory than the
- * size in the header suggests: it lets a second header replace the first one,
- * and it inflates interlaced images without a limit.
+ * Refuse PNGs whose data doesn't fit the size in the header. pngjs lets a
+ * second header replace the first one, inflates interlaced images without a
+ * limit, and returns wrong pixels when other images have too little data.
  */
 function checkPngData(file: Buffer): void {
   const data: Buffer[] = [];
@@ -131,22 +131,30 @@ function checkPngData(file: Buffer): void {
     if (type === 'IDAT') data.push(file.subarray(at + 8, at + 8 + length));
     at += 12 + length;
   }
-  if (file.length < 29 || file[28] !== 1) return; // Not interlaced: pngjs stops at the expected size.
-
+  if (file.length < 29) return; // pngjs refuses these from the header, and the ones below.
   const width = file.readUInt32BE(16);
   const height = file.readUInt32BE(20);
   const depth = file[24]!;
   const channels = [1, 0, 3, 1, 2, 0, 4][file[25]!];
-  if (!channels || depth > 16) return; // pngjs refuses these from the header.
-  // The seven passes have fewer than 2 * height + 8 rows together. Each row
-  // starts with a filter byte and is rounded up to whole bytes.
-  const maxOutputLength = Math.ceil((width * height * channels * depth) / 8) + 2 * (2 * height + 8);
+  if (!channels || depth > 16) return;
+
+  const interlaced = file[28] === 1;
+  // Each row starts with a filter byte and is rounded up to whole bytes. The
+  // seven passes of an interlaced image have fewer than 2 * height + 8 rows
+  // together, so for those this is an upper limit.
+  const expected = interlaced
+    ? Math.ceil((width * height * channels * depth) / 8) + 2 * (2 * height + 8)
+    : (Math.ceil((width * channels * depth) / 8) + 1) * height;
+  let size: number;
   try {
-    inflateSync(Buffer.concat(data), { maxOutputLength });
+    // Without the 2-byte zlib header, so that a wrong checksum at the end is ignored, as in pngjs.
+    const stream = Buffer.concat(data).subarray(2);
+    size = inflateRawSync(stream, { maxOutputLength: expected, finishFlush: constants.Z_SYNC_FLUSH }).length;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ERR_BUFFER_TOO_LARGE') throw error;
     throw new Error(`it has more image data than ${width}×${height} pixels need`, { cause: error });
   }
+  if (!interlaced && size < expected) throw new Error('part of the image data is missing');
 }
 
 function decodeJpeg(bytes: Uint8Array, maxPixels: number): DecodedImage {

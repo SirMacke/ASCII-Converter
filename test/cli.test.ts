@@ -316,6 +316,16 @@ describe('decoders', () => {
     expect(() => decodeImage(rawPng([[1, 1_000_001]], false, Buffer.alloc(2_000_002)))).toThrow(/^PNG is 1,000,001 rows tall/);
   });
 
+  it('refuses a PNG with missing image data, and only that', () => {
+    const rows = Buffer.concat(new Array(20).fill(Buffer.concat([Buffer.alloc(1), Buffer.alloc(20, 200)])));
+    expect(decodeImage(rawPng([20], false, rows)).data.every((v, i) => v === (i % 4 === 3 ? 255 : 200))).toBe(true);
+    for (const length of [0, 21, 210, rows.length - 1]) {
+      expect(() => decodeImage(rawPng([20], false, rows.subarray(0, length))), `${length} bytes`).toThrow(
+        'Could not decode PNG: part of the image data is missing',
+      );
+    }
+  });
+
   it('names the format when a file is corrupt', () => {
     expect(() => decodeImage(readFileSync(png).subarray(0, 40))).toThrow(/^Could not decode PNG: /);
     expect(() => decodeImage(makeJpeg().subarray(0, 100))).toThrow(/^Could not decode JPEG: /);
