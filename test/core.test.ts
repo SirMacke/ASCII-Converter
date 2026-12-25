@@ -53,6 +53,9 @@ describe('gridSize', () => {
     expect(() => gridSize(10, 10, { width: 0 })).toThrow(RangeError);
     expect(() => gridSize(10, 10, { width: 2.5 })).toThrow(RangeError);
     expect(() => gridSize(10, 10, { charAspect: -1 })).toThrow(RangeError);
+    expect(() => gridSize(0, 0)).toThrow(/^image width must be greater than 0/);
+    expect(() => gridSize(100, 0, { height: 5 })).toThrow(/^image height must be greater than 0/);
+    expect(() => gridSize(Number.NaN, 10)).toThrow(/^image width must be a finite number/);
   });
 });
 
@@ -157,6 +160,7 @@ describe('convert', () => {
   it('rejects bad input with clear errors', () => {
     expect(() => convert({ data: new Uint8Array(4), width: 2, height: 1 })).toThrow(/too short/);
     expect(() => convert(grey(1, 1, [0]), { ramp: 'x' })).toThrow(/at least 2 characters/);
+    expect(() => convert(grey(1, 1, [0]), { ramp: null as unknown as string })).toThrow(/^ramp must be a string, got null/);
     expect(() => convert(grey(1, 1, [0]), { gamma: 0 })).toThrow(/gamma/);
     expect(() => convert(grey(1, 1, [0]), { contrast: -1 })).toThrow(/contrast/);
     expect(() => convert(grey(1, 1, [0]), { brightness: Number.NaN })).toThrow(/brightness/);
@@ -214,5 +218,6 @@ describe('renderers', () => {
     expect(asciify(img, { width: 3, charAspect: 1, ramp: ' #' })).toBe('## ');
     expect(asciify(img, { width: 3, charAspect: 1, ramp: ' #', color: true })).toBe(toAnsi(art));
     expect(asciify(img, { width: 3, charAspect: 1, ramp: ' #', color: '256' })).toBe(toAnsi(art, '256'));
+    expect(() => asciify(img, { width: 3, color: '16' as '256' })).toThrow(/^color must be .+, got "16"/);
   });
 });
