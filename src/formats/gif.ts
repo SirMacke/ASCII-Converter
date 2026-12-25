@@ -102,7 +102,7 @@ export function clipRect(frame: FrameRect, width: number, height: number): { x0:
 /**
  * A copy of the file in which every frame sits at (0, 0) on a maxW x maxH
  * screen, so omggif decodes each frame into the top-left of a buffer with
- * rows maxW pixels apart.
+ * rows maxW pixels apart. Damaged image data is cut short, see endAtBadCode.
  */
 function framesAtOrigin(
   bytes: Uint8Array,
@@ -110,7 +110,7 @@ function framesAtOrigin(
   maxW: number,
   maxH: number,
 ): Uint8Array {
-  const copy = bytes.slice();
+  const copy = new Uint8Array(bytes); // Not slice(): on a Node Buffer that is a view, not a copy.
   copy[6] = maxW & 0xff;
   copy[7] = maxW >> 8;
   copy[8] = maxH & 0xff;
@@ -121,6 +121,72 @@ function framesAtOrigin(
     const at = (info.has_local_palette ? info.palette_offset! : info.data_offset) - 10;
     if (copy[at] !== 0x2c) throw new Error('Malformed GIF: image descriptor not found.');
     copy.fill(0, at + 1, at + 5);
+    endAtBadCode(copy, info.data_offset);
   }
   return copy;
+}
+
+/**
+ * Walk the LZW codes of the frame at `offset` and turn the first impossible
+ * one into the end code. A code may only name a table entry that exists, or
+ * the one about to be added. omggif doesn't check this: it can store an entry
+ * that refers to itself and then follow it forever. Ending the frame there
+ * keeps the pixels decoded so far.
+ */
+function endAtBadCode(bytes: Uint8Array, offset: number): void {
+  const minSize = bytes[offset]!;
+  if (minSize > 11) return; // Codes have at most 12 bits; omggif builds no table here.
+  const clear = 1 << minSize;
+  const end = clear + 1;
+  let next = end + 1;
+  let size = minSize + 1;
+  let started = false; // Whether there was a code since the last clear code.
+
+  let at = offset + 1;
+  let blockEnd = at;
+  let buffer = 0;
+  let bits = 0;
+  // Where the bytes in `buffer` are in the file: a code spans at most three.
+  const from = [0, 0, 0];
+
+  for (;;) {
+    const used = (8 - bits) % 8; // Bits of from[0] that belong to earlier codes.
+    let held = 0;
+    if (bits > 0) from[held++] = at - 1; // The last byte read still has unread bits.
+    while (bits < size) {
+      if (at === blockEnd) {
+        const length = bytes[at++];
+        if (!length) return; // The data stops without an end code.
+        blockEnd = at + length;
+      }
+      buffer |= bytes[at]! << bits;
+      bits += 8;
+      from[held++] = at++;
+    }
+    const code = buffer & ((1 << size) - 1);
+    buffer >>= size;
+    bits -= size;
+
+    if (code === end) return;
+    if (code === clear) {
+      next = end + 1;
+      size = minSize + 1;
+      started = false;
+      continue;
+    }
+    if (code > next || (code === next && (!started || next === 4096))) {
+      for (let i = 0; i < size; i++) {
+        const bit = used + i;
+        const mask = 1 << (bit & 7);
+        const byte = from[bit >> 3]!;
+        bytes[byte] = (end >> i) & 1 ? bytes[byte]! | mask : bytes[byte]! & ~mask;
+      }
+      return;
+    }
+    if (started && next < 4096) {
+      next++;
+      if (next >= 1 << size && size < 12) size++; // Minimum sizes 0 and 1 start out past the limit.
+    }
+    started = true;
+  }
 }
