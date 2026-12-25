@@ -93,7 +93,7 @@ The CLI writes text, ANSI or HTML. It can't write PNG/JPEG images: rendering gly
 | Option | Default | What it does |
 | --- | --- | --- |
 | `-w, --width <n>` | terminal width, or 80 | Output width in characters. |
-| `-H, --height <n>` | none | Maximum height in rows. With `--width`, the image is fitted inside both. |
+| `-H, --height <n>` | none | Maximum height in rows. The image is fitted inside this and the width. |
 | `-r, --ramp <ramp>` | `standard` | Characters from lightest to densest: a preset or your own string, e.g. `" .oO@"`. |
 | `-i, --invert` | off | Use dense characters for dark pixels. Turn this on for light backgrounds. |
 | `-c, --color` | off | Colour each character with the average colour under it. ANSI codes in the terminal, `<span>`s in HTML. |
@@ -221,7 +221,7 @@ The example images are ray-traced by [`scripts/make-examples.mjs`](scripts/make-
 This started in 2022 as a Node script that read settings from `variables.json`. In 2023 it was partly turned into a Nuxt site. Version 2 replaces both. The old settings map to the new options like this:
 
 - `darkOrLight: false`, the old default, put dense characters on dark pixels. That is `--invert` now.
-- `asciiHeight: 100` resized the image to 100 pixels and printed every second row, so about `--height 50`.
+- `asciiHeight: 100` resized the image to 100 pixels and printed every second row, so about `--height 50`, with a `--width` large enough not to limit it.
 - `grayScaleBias` added spaces to the light end of the ramp so more pale pixels became blank. With `--invert`, a positive `--brightness` does the same job.
 - The `detailed` ramp preset is the original character set.
 

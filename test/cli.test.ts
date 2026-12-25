@@ -122,6 +122,18 @@ describe('cli', () => {
     expect(res.stdout.split('\n')[0]).toHaveLength(49);
   });
 
+  it('keeps to the default width when only a height is given', async () => {
+    const lines = async (args: string[], opts?: RunOptions): Promise<string[]> =>
+      (await run([spheres, ...args], opts)).stdout.trimEnd().split('\n');
+    // 480x360 with 2:1 cells: 60 rows would need 160 columns.
+    expect((await lines(['-H', '60']))[0]).toHaveLength(80);
+    expect((await lines(['-H', '60'], { isTTY: true, columns: 50 }))[0]).toHaveLength(49);
+    const short = await lines(['-H', '12']);
+    expect(short).toHaveLength(12);
+    expect(short[0]).toHaveLength(32);
+    expect((await lines(['-H', '60', '-w', '200']))[0]).toHaveLength(160);
+  });
+
   it('writes ANSI colour with the requested depth', async () => {
     const true24 = await run([png, '-w', '4', '-c', '--color-depth', 'truecolor']);
     expect(true24.stdout).toContain('\x1b[38;2;255;255;255m');
@@ -185,6 +197,17 @@ describe('cli', () => {
     const { stdout } = await promisify(execFile)(process.execPath, [fileURLToPath(bin), spheres, '-w', '30']);
     // 480x360 at 30 columns with 2:1 cells: round(30 * 0.75 / 2) = 11 rows.
     expect(stdout.trimEnd().split('\n')).toHaveLength(11);
+  });
+
+  it('stops quietly when the reader closes the pipe early', async () => {
+    const bin = fileURLToPath(new URL('dist/cli/bin.js', root));
+    // Far more output than a pipe holds, so the CLI is still writing.
+    const child = execFile(process.execPath, [bin, spheres, '-w', '1000', '-c']);
+    let stderr = '';
+    child.stderr!.on('data', (chunk: string) => (stderr += chunk));
+    child.stdout!.once('data', () => child.stdout!.destroy());
+    const code = await new Promise((done) => child.on('close', done));
+    expect({ code, stderr }).toEqual({ code: 0, stderr: '' });
   });
 
   it('accepts negative numbers after an option', async () => {

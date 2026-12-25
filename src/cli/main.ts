@@ -149,7 +149,7 @@ async function run(argv: string[], io: CliIO): Promise<number> {
     gamma: num('--gamma', values.gamma),
     charAspect: num('--char-aspect', values['char-aspect']),
   };
-  if (options.width === undefined && options.height === undefined) {
+  if (options.width === undefined) {
     options.width = toTerminal && io.stdout.columns ? Math.max(1, io.stdout.columns - 1) : 80;
   }
   try {
