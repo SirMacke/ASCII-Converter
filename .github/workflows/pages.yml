@@ -33,6 +33,9 @@ jobs:
 
       - run: npm ci
 
+      # Vite doesn't check types, so a type error in web/ would be deployed.
+      - run: npm run typecheck
+
       # Builds the library and runs the unit tests (core, decoders, CLI, web sizing).
       - run: npm test
 
