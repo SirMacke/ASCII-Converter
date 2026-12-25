@@ -94,11 +94,21 @@ function decoding<T>(format: string, fn: () => T): T {
   }
 }
 
+/** pngjs keeps some 150 bytes for every row, however short, so few pixels in very many rows still take a lot of memory. */
+const MAX_PNG_ROWS = 1_000_000;
+
 function decodePng(bytes: Uint8Array, maxPixels: number): DecodedImage {
   // IHDR is always the first chunk: width and height at bytes 16-23.
   if (bytes.length >= 24) {
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    checkPixels(view.getUint32(16), view.getUint32(20), maxPixels);
+    const width = view.getUint32(16);
+    const height = view.getUint32(20);
+    // A size of 0 has 0 pixels, so it would pass the limit, however large the other side is.
+    if (width === 0 || height === 0) throw new Error(`the header says ${width}×${height} pixels`);
+    checkPixels(width, height, maxPixels);
+    if (height > MAX_PNG_ROWS) {
+      throw new RangeError(`PNG is ${height.toLocaleString('en')} rows tall, over the limit of ${MAX_PNG_ROWS.toLocaleString('en')}.`);
+    }
   }
   const file = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   checkPngData(file);

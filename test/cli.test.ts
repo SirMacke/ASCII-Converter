@@ -39,11 +39,12 @@ function pngChunk(type: string, data: Buffer): Buffer {
 }
 
 /** An 8-bit grey PNG written by hand: one header per size, then the given image data. */
-function rawPng(sizes: number[], interlaced: boolean, data: Buffer): Buffer {
+function rawPng(sizes: (number | [width: number, height: number])[], interlaced: boolean, data: Buffer): Buffer {
   const headers = sizes.map((size) => {
     const header = Buffer.from([0, 0, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0, interlaced ? 1 : 0]);
-    header.writeUInt32BE(size, 0);
-    header.writeUInt32BE(size, 4);
+    const [width, height] = typeof size === 'number' ? [size, size] : size;
+    header.writeUInt32BE(width, 0);
+    header.writeUInt32BE(height, 4);
     return pngChunk('IHDR', header);
   });
   const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -308,6 +309,11 @@ describe('decoders', () => {
     // pngjs lets the second header win, which would get past the pixel limit.
     const twoHeaders = rawPng([8, 1000], false, Buffer.alloc(1001 * 1000));
     expect(() => decodeImage(twoHeaders, { maxPixels: 64 })).toThrow('Could not decode PNG: it has more than one header');
+    // No pixels, but pngjs would still read three million rows.
+    for (const interlaced of [false, true]) {
+      expect(() => decodeImage(rawPng([[0, 3e6]], interlaced, Buffer.alloc(3e6)))).toThrow('Could not decode PNG: the header says 0×3000000 pixels');
+    }
+    expect(() => decodeImage(rawPng([[1, 1_000_001]], false, Buffer.alloc(2_000_002)))).toThrow(/^PNG is 1,000,001 rows tall/);
   });
 
   it('names the format when a file is corrupt', () => {

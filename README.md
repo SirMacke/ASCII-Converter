@@ -118,7 +118,7 @@ Ramp presets:
 
 Exit codes: `0` on success, `1` if the image can't be read or decoded, `2` for invalid arguments, `130` when an animation is stopped with Ctrl+C.
 
-**Limits.** Images over 100 megapixels are refused before decoding (the size is read from the file header), so a small file that claims a huge size can't exhaust memory. Output is capped at 10 million characters.
+**Limits.** Images over 100 megapixels are refused before decoding (the size is read from the file header), so a small file that claims a huge size can't exhaust memory. PNGs with more than 1,000,000 rows are refused for the same reason. Output is capped at 10 million characters.
 
 **Formats.** JPEG, PNG and GIF are decoded with pure-JavaScript libraries ([jpeg-js](https://github.com/jpeg-js/jpeg-js), [pngjs](https://github.com/pngjs/pngjs), [omggif](https://github.com/deanm/omggif)), so installing needs no compiler or native binaries. The format is detected from the file contents, not the extension. JPEG EXIF orientation is applied, so phone photos come out upright. WebP, BMP and TIFF are rejected with an error; convert them to PNG first. (The web page uses the browser's decoders and accepts anything the browser can show.)
 
